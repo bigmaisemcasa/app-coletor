@@ -1,4 +1,4 @@
-const CACHE_NAME = 'coletor-separacao-v2';
+const CACHE_NAME = 'coletor-separacao-v5';
 const ASSETS = [
   './',
   './index.html',

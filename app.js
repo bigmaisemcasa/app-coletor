@@ -2,15 +2,15 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbx01TRCKiHJlcreixvjp0ToNmI-M8RTNeSitaC9-hSZmkBNcdllIPdvMJeXtr3UBcOL/exec';
 
 const STORAGE_KEYS = {
-  OPERATOR: 'coletor_operator_v2',
-  CATALOG: 'coletor_catalog_v2',
-  ITEMS_PREFIX: 'coletor_items_v2_',
-  OUTBOX_QUEUE: 'coletor_outbox_queue_v2'
+  OPERATOR: 'coletor_operator_v5',
+  CATALOG: 'coletor_catalog_v5',
+  ITEMS_PREFIX: 'coletor_items_v5_',
+  OUTBOX_QUEUE: 'coletor_outbox_queue_v5'
 };
 
 const state = {
   operator: localStorage.getItem(STORAGE_KEYS.OPERATOR) || 'Operador 01',
-  catalog: { lojas: [], departamentos: [], combos: [] },
+  catalog: { lojas: [], departamentos: [], combos: [], produtos: [] },
   selectedLoja: '',
   selectedRota: '',
   selectedDept: '',
@@ -19,8 +19,11 @@ const state = {
   filter: 'PENDENTES',
   highlightedSku: null,
   modalSku: null,
+  modalSuggestion: null,
   isSyncing: false
 };
+
+let suggestionLookupTimer = null;
 
 const el = {
   headerTitle: document.getElementById('headerTitle'),
@@ -51,7 +54,10 @@ const el = {
   modalQtyLabel: document.getElementById('modalQtyLabel'),
   modalQtyInput: document.getElementById('modalQtyInput'),
   modalStatusSelect: document.getElementById('modalStatusSelect'),
-  modalReasonRow: document.getElementById('modalReasonRow'),
+  modalCutSection: document.getElementById('modalCutSection'),
+  modalSuggestionInput: document.getElementById('modalSuggestionInput'),
+  btnClearSuggestion: document.getElementById('btnClearSuggestion'),
+  modalSuggestionPreview: document.getElementById('modalSuggestionPreview'),
   modalReasonInput: document.getElementById('modalReasonInput'),
   btnModalCancel: document.getElementById('btnModalCancel'),
   btnModalCut: document.getElementById('btnModalCut'),
@@ -123,7 +129,24 @@ function init() {
   });
 
   el.modalOrderSelect.addEventListener('change', syncModalWithSelectedOrder);
-  el.modalStatusSelect.addEventListener('change', toggleReasonVisibility);
+  el.modalStatusSelect.addEventListener('change', toggleCutVisibility);
+
+  el.modalSuggestionInput.addEventListener('input', () => {
+    resolveSuggestionInput(el.modalSuggestionInput.value);
+  });
+  el.modalSuggestionInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      resolveSuggestionInput(el.modalSuggestionInput.value);
+    }
+  });
+  el.btnClearSuggestion.addEventListener('click', () => {
+    el.modalSuggestionInput.value = '';
+    state.modalSuggestion = null;
+    updateSuggestionPreview();
+    el.modalSuggestionInput.focus();
+  });
+
   el.btnModalCancel.addEventListener('click', closeModal);
   el.btnModalCut.addEventListener('click', () => submitModal('FALTA_CORTE'));
   el.btnModalConfirm.addEventListener('click', () => submitModal());
@@ -158,6 +181,71 @@ function showFeedback(message, type = 'ok') {
   else if (navigator.vibrate) navigator.vibrate(40);
 }
 
+function parseEanList(rawEan) {
+  if (Array.isArray(rawEan)) {
+    return [...new Set(rawEan.map((c) => String(c || '').trim()).filter(Boolean))];
+  }
+  return [
+    ...new Set(
+      String(rawEan || '')
+        .split(/[,;|]+/)
+        .map((c) => c.trim())
+        .filter(Boolean)
+    )
+  ];
+}
+
+function parseScaleBarcode(rawCode) {
+  const digits = String(rawCode || '').replace(/\D/g, '');
+  if (digits.length !== 13 || !digits.startsWith('2')) {
+    return null;
+  }
+
+  const raw5 = digits.slice(1, 6);
+  const raw5NoZero = String(parseInt(raw5, 10));
+  const raw6 = digits.slice(1, 7);
+  const raw6NoZero = String(parseInt(raw6, 10));
+
+  const weightGrams = parseInt(digits.slice(7, 12), 10);
+  const weightKg = isNaN(weightGrams) ? null : weightGrams / 1000;
+
+  return {
+    candidates: [...new Set([raw5, raw5NoZero, raw6, raw6NoZero].filter(Boolean))],
+    weightKg
+  };
+}
+
+function matchesProductCode(product, rawCode, scaleInfo) {
+  const code = String(rawCode || '').trim();
+  if (!code) return false;
+
+  const skuStr = String(product.sku || '').trim();
+  const skuClean = String(parseInt(skuStr, 10)) || skuStr.toLowerCase();
+  const eans = parseEanList(product.eans && product.eans.length ? product.eans : product.ean);
+
+  if (skuStr.toLowerCase() === code.toLowerCase() || eans.some((ean) => ean === code)) {
+    return true;
+  }
+
+  if (scaleInfo) {
+    return scaleInfo.candidates.some((cand) => {
+      if (skuStr.toLowerCase() === cand.toLowerCase() || skuClean === cand) {
+        return true;
+      }
+      return eans.some((ean) => {
+        const eanClean = String(parseInt(ean, 10));
+        return (
+          ean === cand ||
+          eanClean === cand ||
+          (eanClean.length > 1 && eanClean.slice(0, -1) === cand)
+        );
+      });
+    });
+  }
+
+  return false;
+}
+
 async function loadCatalog() {
   state.operator = el.operatorInput.value.trim() || 'Operador 01';
   localStorage.setItem(STORAGE_KEYS.OPERATOR, state.operator);
@@ -177,7 +265,8 @@ async function loadCatalog() {
     state.catalog = {
       lojas: data.lojas || [],
       departamentos: data.departamentos || [],
-      combos: data.combos || []
+      combos: data.combos || [],
+      produtos: data.produtos || []
     };
     localStorage.setItem(STORAGE_KEYS.CATALOG, JSON.stringify(state.catalog));
     populateLojas();
@@ -313,16 +402,12 @@ function groupItems() {
 
   state.rawItems.forEach((item) => {
     const skuKey = String(item.sku || '').trim() || ('EAN-' + String(item.ean || '').trim());
+    const itemEans = parseEanList(item.eans && item.eans.length ? item.eans : item.ean);
+
     if (!map[skuKey]) {
       map[skuKey] = {
         sku: String(item.sku || '').trim(),
-        ean: String(item.ean || '').trim(),
-        eans: Array.isArray(item.eans)
-          ? item.eans.map((c) => String(c).trim())
-          : String(item.ean || '')
-              .split(',')
-              .map((c) => c.trim())
-              .filter(Boolean),
+        eans: [...itemEans],
         descricao: String(item.descricao || '').trim(),
         tipo_medida: String(item.tipo_medida || 'UN').trim().toUpperCase(),
         departamento: String(item.departamento || state.selectedDept || '').trim(),
@@ -330,9 +415,12 @@ function groupItems() {
         total_separada: 0,
         linhas: []
       };
+    } else {
+      map[skuKey].eans = [...new Set([...map[skuKey].eans, ...itemEans])];
     }
 
     const g = map[skuKey];
+    g.ean = g.eans.join(', ');
     g.total_solicitada += Number(item.qtd_solicitada || 0);
     g.total_separada += Number(item.qtd_separada || 0);
     g.linhas.push(item);
@@ -391,6 +479,10 @@ function renderProducts() {
         .map((l) => {
           const st = String(l.status_item || 'PENDENTE').toUpperCase();
           const unit = g.tipo_medida === 'KG' ? 'KG' : 'UN';
+          const sugText = l.sugestao_sku
+            ? ` | Troca: SKU ${escapeHtml(l.sugestao_sku)}${l.sugestao_descricao ? ' (' + escapeHtml(l.sugestao_descricao) + ')' : ''}`
+            : '';
+
           return `
             <div class="order-line">
               <div class="order-line-info">
@@ -398,6 +490,7 @@ function renderProducts() {
                 <span class="order-line-meta">
                   Ped.: ${formatQty(l.qtd_solicitada, unit)} ${unit} |
                   Sep.: ${formatQty(l.qtd_separada, unit)} ${unit}
+                  ${sugText}
                   ${l.motivo_corte ? ' | ' + escapeHtml(l.motivo_corte) : ''}
                 </span>
               </div>
@@ -412,7 +505,7 @@ function renderProducts() {
           <div class="prod-top">
             <div>
               <div class="prod-sku">SKU ${escapeHtml(g.sku)} • ${escapeHtml(g.departamento)}</div>
-              <div class="prod-ean">EAN: ${escapeHtml(g.ean || '-')}</div>
+              <div class="prod-ean">EAN(s): ${escapeHtml(g.ean || '-')}</div>
             </div>
             <div class="prod-total-badge">Total: ${escapeHtml(totalLabel)}</div>
           </div>
@@ -442,11 +535,9 @@ function renderProducts() {
 
 function handleScan(rawCode) {
   const code = String(rawCode).trim();
-  const match = state.groupedProducts.find(
-    (g) =>
-      g.sku.toLowerCase() === code.toLowerCase() ||
-      g.eans.some((ean) => ean === code)
-  );
+  const scaleInfo = parseScaleBarcode(code);
+
+  const match = state.groupedProducts.find((g) => matchesProductCode(g, code, scaleInfo));
 
   if (!match) {
     showFeedback(`Código "${code}" não encontrado nesta seleção.`, 'err');
@@ -462,17 +553,129 @@ function handleScan(rawCode) {
   }
 
   renderProducts();
-  showFeedback(`Bipado: ${match.sku} — ${match.descricao}`, 'ok');
-  openPickModal(match.sku, 'CONCLUIDO');
+  const pesoMsg =
+    scaleInfo && scaleInfo.weightKg !== null
+      ? ` (${formatQty(scaleInfo.weightKg, 'KG')} KG)`
+      : '';
+  showFeedback(`Bipado: ${match.sku} — ${match.descricao}${pesoMsg}`, 'ok');
+  openPickModal(match.sku, 'CONCLUIDO', scaleInfo ? scaleInfo.weightKg : null);
 }
 
-function openPickModal(sku, defaultStatus = 'CONCLUIDO') {
+function resolveSuggestionInput(rawCode) {
+  const code = String(rawCode || '').trim();
+  if (!code) {
+    state.modalSuggestion = null;
+    updateSuggestionPreview();
+    return;
+  }
+
+  const scaleInfo = parseScaleBarcode(code);
+
+  let found = state.groupedProducts.find((g) => matchesProductCode(g, code, scaleInfo));
+
+  if (!found && Array.isArray(state.catalog.produtos)) {
+    found = state.catalog.produtos.find((p) => matchesProductCode(p, code, scaleInfo));
+  }
+
+  if (found) {
+    const eanList = parseEanList(found.eans && found.eans.length ? found.eans : found.ean);
+    state.modalSuggestion = {
+      sku: String(found.sku || '').trim(),
+      ean: eanList.join(', '),
+      descricao: String(found.descricao || '').trim(),
+      departamento: String(found.departamento || '').trim(),
+      vender_em: String(found.vender_em || found.tipo_medida || '').trim(),
+      peso_lido: scaleInfo && scaleInfo.weightKg !== null ? scaleInfo.weightKg : null,
+      codigo_digitado: code,
+      encontrado: true
+    };
+    updateSuggestionPreview();
+    return;
+  }
+
+  const fallbackSku = scaleInfo ? scaleInfo.candidates[1] || code : code;
+  state.modalSuggestion = {
+    sku: fallbackSku,
+    ean: code !== fallbackSku ? code : '',
+    descricao: '',
+    departamento: '',
+    vender_em: scaleInfo ? 'KG' : '',
+    peso_lido: scaleInfo && scaleInfo.weightKg !== null ? scaleInfo.weightKg : null,
+    codigo_digitado: code,
+    encontrado: false
+  };
+  updateSuggestionPreview();
+
+  clearTimeout(suggestionLookupTimer);
+  suggestionLookupTimer = setTimeout(async () => {
+    if (!navigator.onLine) return;
+    try {
+      const res = await fetch(API_URL + `?action=findProduct&code=${encodeURIComponent(code)}`);
+      const data = await res.json();
+      if (data && data.ok && data.product && el.modalSuggestionInput.value.trim() === code) {
+        const p = data.product;
+        const eanList = parseEanList(p.ean);
+        state.modalSuggestion = {
+          sku: String(p.sku || '').trim(),
+          ean: eanList.join(', '),
+          descricao: String(p.descricao || '').trim(),
+          departamento: String(p.departamento || '').trim(),
+          vender_em: String(p.vender_em || '').trim(),
+          peso_lido: scaleInfo && scaleInfo.weightKg !== null ? scaleInfo.weightKg : null,
+          codigo_digitado: code,
+          encontrado: true
+        };
+        updateSuggestionPreview();
+      }
+    } catch (_) {}
+  }, 250);
+}
+
+function updateSuggestionPreview() {
+  if (!state.modalSuggestion) {
+    el.modalSuggestionPreview.innerHTML = 'Nenhuma sugestão informada.';
+    return;
+  }
+
+  const s = state.modalSuggestion;
+
+  if (s.encontrado && s.descricao) {
+    const pesoHtml =
+      s.peso_lido !== null
+        ? `<span><strong>Peso etiqueta:</strong> ${escapeHtml(formatQty(s.peso_lido, 'KG'))} KG</span>`
+        : '';
+
+    el.modalSuggestionPreview.innerHTML = `
+      <div class="suggestion-card-title">${escapeHtml(s.descricao)}</div>
+      <div class="suggestion-card-grid">
+        <span><strong>SKU:</strong> ${escapeHtml(s.sku || '-')}</span>
+        <span><strong>Venda:</strong> ${escapeHtml(s.vender_em || '-')}</span>
+        <span><strong>Depto:</strong> ${escapeHtml(s.departamento || '-')}</span>
+        ${pesoHtml}
+        <span class="suggestion-card-full"><strong>EAN(s):</strong> ${escapeHtml(s.ean || '-')}</span>
+      </div>
+    `;
+  } else {
+    el.modalSuggestionPreview.innerHTML = `
+      <div style="color:#fde68a; font-weight:700;">
+        Código registrado: ${escapeHtml(s.sku)}
+      </div>
+      <div style="font-size:12px; color:#94a3b8; margin-top:2px;">
+        Produto não localizado no cache da base (clique em "Atualizar" na tela inicial se cadastrou recentemente).
+      </div>
+    `;
+  }
+}
+
+function openPickModal(sku, defaultStatus = 'CONCLUIDO', scannedWeight = null) {
   const prod = state.groupedProducts.find((g) => g.sku === sku);
   if (!prod) return;
 
   state.modalSku = sku;
+  state.modalSuggestion = null;
+
   el.modalTitle.textContent = `${prod.sku} • ${prod.descricao}`;
-  el.modalProductInfo.textContent = `Total: ${formatQty(prod.total_solicitada, prod.tipo_medida)} ${prod.tipo_medida} | EAN: ${prod.ean || '-'}`;
+  el.modalProductInfo.textContent = `Total: ${formatQty(prod.total_solicitada, prod.tipo_medida)} ${prod.tipo_medida} | EAN(s): ${prod.ean || '-'}`;
   el.modalQtyLabel.textContent =
     prod.tipo_medida === 'KG' ? 'Peso Separado (KG)' : 'Quantidade Separada (UN)';
 
@@ -491,12 +694,18 @@ function openPickModal(sku, defaultStatus = 'CONCLUIDO') {
     .join('');
 
   el.modalStatusSelect.value = defaultStatus;
-  el.modalReasonInput.value = '';
   syncModalWithSelectedOrder();
-  toggleReasonVisibility();
+  toggleCutVisibility();
+
+  if (scannedWeight !== null && prod.tipo_medida === 'KG' && el.modalStatusSelect.value !== 'FALTA_CORTE') {
+    el.modalQtyInput.value = scannedWeight;
+  }
 
   el.pickModal.classList.add('open');
-  if (prod.tipo_medida === 'KG') {
+
+  if (defaultStatus === 'FALTA_CORTE') {
+    setTimeout(() => el.modalSuggestionInput.focus(), 60);
+  } else if (prod.tipo_medida === 'KG') {
     setTimeout(() => el.modalQtyInput.focus(), 60);
   }
 }
@@ -512,18 +721,33 @@ function syncModalWithSelectedOrder() {
   } else {
     el.modalQtyInput.value = linha.qtd_separada > 0 ? linha.qtd_separada : linha.qtd_solicitada;
   }
+
   el.modalReasonInput.value = linha.motivo_corte || '';
+
+  if (linha.sugestao_sku) {
+    el.modalSuggestionInput.value = linha.sugestao_sku;
+    resolveSuggestionInput(linha.sugestao_sku);
+  } else {
+    el.modalSuggestionInput.value = '';
+    state.modalSuggestion = null;
+    updateSuggestionPreview();
+  }
 }
 
-function toggleReasonVisibility() {
+function toggleCutVisibility() {
   const st = el.modalStatusSelect.value;
-  el.modalReasonRow.style.display = (st === 'PARCIAL' || st === 'FALTA_CORTE') ? 'block' : 'none';
-  if (st === 'FALTA_CORTE') el.modalQtyInput.value = 0;
+  const isCut = st === 'PARCIAL' || st === 'FALTA_CORTE';
+  el.modalCutSection.style.display = isCut ? 'block' : 'none';
+  if (st === 'FALTA_CORTE') {
+    el.modalQtyInput.value = 0;
+    setTimeout(() => el.modalSuggestionInput.focus(), 50);
+  }
 }
 
 function closeModal() {
   el.pickModal.classList.remove('open');
   state.modalSku = null;
+  state.modalSuggestion = null;
   focusScanner();
 }
 
@@ -536,15 +760,28 @@ function submitModal(forcedStatus = null) {
 
   let statusItem = forcedStatus || el.modalStatusSelect.value;
   const qtdSeparada = Math.max(0, parseFloat(String(el.modalQtyInput.value || '0').replace(',', '.')) || 0);
-  const motivoCorte = el.modalReasonInput.value.trim();
+  let motivoCorte = el.modalReasonInput.value.trim();
 
   if (statusItem === 'CONCLUIDO' && qtdSeparada < Number(linha.qtd_solicitada || 0)) {
     statusItem = qtdSeparada === 0 ? 'FALTA_CORTE' : 'PARCIAL';
   }
 
+  const isCut = statusItem === 'PARCIAL' || statusItem === 'FALTA_CORTE';
+  const sug = isCut ? state.modalSuggestion : null;
+
+  if (sug && sug.sku) {
+    const sugLabel = `Sugestão: SKU ${sug.sku}${sug.descricao ? ' - ' + sug.descricao : ''}`;
+    if (!motivoCorte.includes(`SKU ${sug.sku}`)) {
+      motivoCorte = motivoCorte ? `${sugLabel} | ${motivoCorte}` : sugLabel;
+    }
+  }
+
   linha.qtd_separada = qtdSeparada;
   linha.status_item = statusItem;
   linha.motivo_corte = motivoCorte;
+  linha.sugestao_sku = sug ? sug.sku : '';
+  linha.sugestao_ean = sug ? sug.ean : '';
+  linha.sugestao_descricao = sug ? sug.descricao : '';
 
   const cacheKey = `${STORAGE_KEYS.ITEMS_PREFIX}${state.selectedLoja}_${state.selectedRota}_${state.selectedDept}`;
   localStorage.setItem(cacheKey, JSON.stringify(state.rawItems));
@@ -560,6 +797,9 @@ function submitModal(forcedStatus = null) {
     qtd_separada: qtdSeparada,
     status_item: statusItem,
     motivo_corte: motivoCorte,
+    sugestao_sku: sug ? sug.sku : '',
+    sugestao_ean: sug ? sug.ean : '',
+    sugestao_descricao: sug ? sug.descricao : '',
     separador: state.operator
   });
 
@@ -650,14 +890,16 @@ function formatQty(val, unit) {
 
 function escapeHtml(str) {
   return String(str || '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&' + 'amp;')
+    .replace(/</g, '&' + 'lt;')
+    .replace(/>/g, '&' + 'gt;')
+    .replace(/"/g, '&' + 'quot;');
 }
 
 function escapeAttr(str) {
-  return String(str || '').replace(/'/g, '\\x27').replace(/"/g, '\\x22');
+  return String(str || '')
+    .replace(/'/g, '&' + '#39;')
+    .replace(/"/g, '&' + 'quot;');
 }
 
 window.openPickModal = openPickModal;
