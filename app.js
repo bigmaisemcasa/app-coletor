@@ -2,10 +2,16 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbx01TRCKiHJlcreixvjp0ToNmI-M8RTNeSitaC9-hSZmkBNcdllIPdvMJeXtr3UBcOL/exec';
 
 const STORAGE_KEYS = {
-  OPERATOR: 'coletor_operator_v5',
-  CATALOG: 'coletor_catalog_v5',
-  ITEMS_PREFIX: 'coletor_items_v5_',
-  OUTBOX_QUEUE: 'coletor_outbox_queue_v5'
+  OPERATOR: 'coletor_operator_v6',
+  CATALOG_META: 'coletor_catalog_meta_v6',
+  ITEMS_PREFIX: 'coletor_items_v6_',
+  OUTBOX_QUEUE: 'coletor_outbox_queue_v6'
+};
+
+const IDB_CONFIG = {
+  NAME: 'coletor_bigmais_db',
+  VERSION: 1,
+  STORE: 'kv'
 };
 
 const state = {
@@ -42,7 +48,6 @@ const el = {
   btnStartPicking: document.getElementById('btnStartPicking'),
   btnReloadRoutes: document.getElementById('btnReloadRoutes'),
   scanInput: document.getElementById('scanInput'),
-  btnFocusScan: document.getElementById('btnFocusScan'),
   chkSoftKeyboard: document.getElementById('chkSoftKeyboard'),
   routeProgressText: document.getElementById('routeProgressText'),
   feedbackBanner: document.getElementById('feedbackBanner'),
@@ -64,7 +69,86 @@ const el = {
   btnModalConfirm: document.getElementById('btnModalConfirm')
 };
 
+function cleanupLegacyStorage() {
+  try {
+    ['coletor_catalog_v4', 'coletor_catalog_v5'].forEach((k) => localStorage.removeItem(k));
+  } catch (_) {}
+}
+
+function safeSetLocalStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function idbPut(key, value) {
+  return new Promise((resolve) => {
+    if (!('indexedDB' in window)) return resolve(false);
+    try {
+      const req = indexedDB.open(IDB_CONFIG.NAME, IDB_CONFIG.VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_CONFIG.STORE)) {
+          db.createObjectStore(IDB_CONFIG.STORE);
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(IDB_CONFIG.STORE, 'readwrite');
+        tx.objectStore(IDB_CONFIG.STORE).put(value, key);
+        tx.oncomplete = () => {
+          db.close();
+          resolve(true);
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve(false);
+        };
+      };
+      req.onerror = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+function idbGet(key) {
+  return new Promise((resolve) => {
+    if (!('indexedDB' in window)) return resolve(null);
+    try {
+      const req = indexedDB.open(IDB_CONFIG.NAME, IDB_CONFIG.VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_CONFIG.STORE)) {
+          db.createObjectStore(IDB_CONFIG.STORE);
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(IDB_CONFIG.STORE, 'readonly');
+        const getReq = tx.objectStore(IDB_CONFIG.STORE).get(key);
+        getReq.onsuccess = () => {
+          db.close();
+          resolve(getReq.result || null);
+        };
+        getReq.onerror = () => {
+          db.close();
+          resolve(null);
+        };
+      };
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
 function init() {
+  cleanupLegacyStorage();
+
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
@@ -72,7 +156,7 @@ function init() {
   el.operatorInput.value = state.operator;
   el.operatorInput.addEventListener('change', () => {
     state.operator = el.operatorInput.value.trim() || 'Operador 01';
-    localStorage.setItem(STORAGE_KEYS.OPERATOR, state.operator);
+    safeSetLocalStorage(STORAGE_KEYS.OPERATOR, state.operator);
     updateStatusBar();
   });
 
@@ -122,7 +206,6 @@ function init() {
     }
   });
 
-  el.btnFocusScan.addEventListener('click', focusScanner);
   el.chkSoftKeyboard.addEventListener('change', () => {
     el.scanInput.setAttribute('inputmode', el.chkSoftKeyboard.checked ? 'decimal' : 'none');
     focusScanner();
@@ -248,13 +331,25 @@ function matchesProductCode(product, rawCode, scaleInfo) {
 
 async function loadCatalog() {
   state.operator = el.operatorInput.value.trim() || 'Operador 01';
-  localStorage.setItem(STORAGE_KEYS.OPERATOR, state.operator);
+  safeSetLocalStorage(STORAGE_KEYS.OPERATOR, state.operator);
   updateStatusBar();
 
-  const cached = localStorage.getItem(STORAGE_KEYS.CATALOG);
-  if (cached) {
-    state.catalog = JSON.parse(cached);
-    populateLojas();
+  const cachedMetaRaw = localStorage.getItem(STORAGE_KEYS.CATALOG_META);
+  if (cachedMetaRaw) {
+    try {
+      const meta = JSON.parse(cachedMetaRaw);
+      state.catalog.lojas = meta.lojas || [];
+      state.catalog.departamentos = meta.departamentos || [];
+      state.catalog.combos = meta.combos || [];
+      populateLojas();
+    } catch (_) {}
+  }
+
+  if (!state.catalog.produtos.length) {
+    const cachedProds = await idbGet('catalog_produtos');
+    if (Array.isArray(cachedProds) && cachedProds.length) {
+      state.catalog.produtos = cachedProds;
+    }
   }
 
   try {
@@ -262,16 +357,26 @@ async function loadCatalog() {
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Falha ao carregar catálogo.');
 
-    state.catalog = {
+    const meta = {
       lojas: data.lojas || [],
       departamentos: data.departamentos || [],
-      combos: data.combos || [],
-      produtos: data.produtos || []
+      combos: data.combos || []
     };
-    localStorage.setItem(STORAGE_KEYS.CATALOG, JSON.stringify(state.catalog));
+    const produtos = data.produtos || [];
+
+    state.catalog = {
+      ...meta,
+      produtos
+    };
+
+    // Salva apenas metadados leves no localStorage (evita QuotaExceededError)
+    safeSetLocalStorage(STORAGE_KEYS.CATALOG_META, JSON.stringify(meta));
+    // Salva base completa de produtos no IndexedDB em segundo plano
+    idbPut('catalog_produtos', produtos);
+
     populateLojas();
   } catch (err) {
-    if (!cached) {
+    if (!cachedMetaRaw) {
       el.comboSummary.textContent = 'Erro ao carregar lojas/rotas: ' + err.message;
     }
   }
@@ -350,7 +455,7 @@ function showSelectionView() {
 
 async function startPicking() {
   state.operator = el.operatorInput.value.trim() || 'Operador 01';
-  localStorage.setItem(STORAGE_KEYS.OPERATOR, state.operator);
+  safeSetLocalStorage(STORAGE_KEYS.OPERATOR, state.operator);
 
   const loja = el.lojaSelect.value;
   const rotaId = el.rotaSelect.value;
@@ -386,7 +491,7 @@ async function startPicking() {
     const data = await res.json();
     if (data.ok && Array.isArray(data.items)) {
       state.rawItems = data.items;
-      localStorage.setItem(cacheKey, JSON.stringify(state.rawItems));
+      safeSetLocalStorage(cacheKey, JSON.stringify(state.rawItems));
       groupItems();
       renderProducts();
     }
@@ -784,7 +889,7 @@ function submitModal(forcedStatus = null) {
   linha.sugestao_descricao = sug ? sug.descricao : '';
 
   const cacheKey = `${STORAGE_KEYS.ITEMS_PREFIX}${state.selectedLoja}_${state.selectedRota}_${state.selectedDept}`;
-  localStorage.setItem(cacheKey, JSON.stringify(state.rawItems));
+  safeSetLocalStorage(cacheKey, JSON.stringify(state.rawItems));
 
   enqueueEvent(state.selectedLoja, state.selectedRota, state.selectedDept, {
     evento_id: 'EVT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
@@ -819,7 +924,7 @@ function getQueue() {
 }
 
 function saveQueue(q) {
-  localStorage.setItem(STORAGE_KEYS.OUTBOX_QUEUE, JSON.stringify(q));
+  safeSetLocalStorage(STORAGE_KEYS.OUTBOX_QUEUE, JSON.stringify(q));
   updateStatusBar();
 }
 
