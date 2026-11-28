@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Separação por Produto - Coletor</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --border: #475569;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 16px;
+      line-height: 1.35;
+      padding-bottom: 24px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+    }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .app-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 700;
+      background: var(--surface-2);
+    }
+
+    .pill.online { background: #14532d; color: #86efac; }
+    .pill.offline { background: #7f1d1d; color: #fca5a5; }
+    .pill.queue { background: #78350f; color: #fde68a; }
+
+    button, select, input {
+      font-family: inherit;
+      font-size: 16px;
+    }
+
+    .btn {
+      min-height: 46px;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--surface-2);
+      cursor: pointer;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); }
+    .btn-success { background: var(--success); }
+    .btn-warning { background: var(--warning); }
+    .btn-danger { background: var(--danger); }
+    .btn-sm { min-height: 38px; padding: 6px 10px; font-size: 14px; }
+
+    .container {
+      padding: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .input-control {
+      width: 100%;
+      min-height: 46px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .summary-text {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 8px 0 10px;
+    }
+
+    .scan-box {
+      background: #172554;
+      border: 2px solid var(--primary);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+
+    .scan-input-wrap {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    #scanInput {
+      flex: 1;
+      min-height: 50px;
+      padding: 8px 12px;
+      font-size: 18px;
+      font-weight: 700;
+      border-radius: 8px;
+      border: 2px solid #60a5fa;
+      background: #020617;
+      color: #ffffff;
+    }
+
+    .scan-hint {
+      font-size: 12px;
+      color: #bfdbfe;
+      margin-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .feedback-banner {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: none;
+    }
+
+    .feedback-banner.show { display: block; }
+    .feedback-ok { background: #14532d; color: #bbf7d0; border: 1px solid #22c55e; }
+    .feedback-err { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
+    .feedback-warn { background: #78350f; color: #fde68a; border: 1px solid #f59e0b; }
+
+    .filter-bar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .filter-btn {
+      flex: 1;
+      min-height: 40px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .filter-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .product-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .product-card.status-done {
+      border-color: #15803d;
+      opacity: 0.78;
+    }
+
+    .product-card.status-partial {
+      border-color: #d97706;
+    }
+
+    .product-card.highlighted {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+    }
+
+    .prod-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .prod-sku {
+      font-size: 13px;
+      font-weight: 800;
+      color: #93c5fd;
+    }
+
+    .prod-ean {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .prod-total-badge {
+      background: #1d4ed8;
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 15px;
+      white-space: nowrap;
+      text-align: right;
+    }
+
+    .prod-desc {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 6px 0 8px;
+    }
+
+    .order-lines {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      margin-top: 6px;
+    }
+
+    .order-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 6px;
+      background: #0f172a;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+
+    .order-line-info strong {
+      display: block;
+    }
+
+    .order-line-meta {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+
+    .tag-PENDENTE { background: #334155; color: #f8fafc; }
+    .tag-CONCLUIDO { background: #14532d; color: #86efac; }
+    .tag-PARCIAL { background: #78350f; color: #fde68a; }
+    .tag-FALTA_CORTE { background: #7f1d1d; color: #fca5a5; }
+
+    .prod-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .prod-actions button {
+      flex: 1;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.85);
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-box {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 2px solid var(--primary);
+      border-radius: 12px;
+      padding: 14px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 800;
+      margin: 0 0 8px;
+    }
+
+    .modal-row {
+      margin-bottom: 10px;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .modal-actions button {
+      flex: 1;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-row">
+      <h1 class="app-title" id="headerTitle">Coletor • Seleção</h1>
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-sm" id="btnSyncNow" type="button">Sincronizar</button>
+        <button class="btn btn-sm hidden" id="btnChangeRoute" type="button">Seleção</button>
+      </div>
+    </div>
+    <div class="status-bar">
+      <span class="pill online" id="netPill">Online</span>
+      <span class="pill" id="queuePill">Fila: 0</span>
+      <span class="pill" id="opPill">Operador: -</span>
+    </div>
+  </header>
+
+  <main class="container" id="routesView">
+    <div class="card">
+      <label class="field-label" for="operatorInput">Identificação do Separador</label>
+      <input class="input-control" id="operatorInput" type="text" placeholder="Ex.: Operador 01" />
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+        <strong>Selecionar Loja, Rota e Departamento</strong>
+        <button class="btn btn-sm" id="btnReloadRoutes" type="button">Atualizar</button>
+      </div>
+
+      <div class="modal-row">
+        <label class="field-label" for="lojaSelect">Loja</label>
+        <select class="input-control" id="lojaSelect"></select>
+      </div>
+
+      <div class="modal-row">
+        <label class="field-label" for="rotaSelect">Rota</label>
+        <select class="input-control" id="rotaSelect"></select>
+      </div>
+
+      <div class="modal-row">
+        <label class="field-label" for="deptSelect">Departamento</label>
+        <select class="input-control" id="deptSelect"></select>
+      </div>
+
+      <div class="summary-text" id="comboSummary">Carregando opções...</div>
+
+      <button class="btn btn-primary" style="width:100%;" id="btnStartPicking" type="button" disabled>
+        Abrir Separação por Produto
+      </button>
+    </div>
+  </main>
+
+  <main class="container hidden" id="pickingView">
+    <div class="scan-box">
+      <label class="field-label" for="scanInput" style="color:#fff;">Bipar EAN ou SKU (Leitor Embutido)</label>
+      <div class="scan-input-wrap">
+        <input
+          id="scanInput"
+          type="text"
+          inputmode="none"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="Bipe aqui..."
+        />
+        <button class="btn btn-sm btn-primary" id="btnFocusScan" type="button">Focar</button>
+      </div>
+      <div class="scan-hint">
+        <span id="routeProgressText">Progresso: 0/0 produtos</span>
+        <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="chkSoftKeyboard" /> Teclado
+        </label>
+      </div>
+    </div>
+
+    <div class="feedback-banner" id="feedbackBanner"></div>
+
+    <div class="filter-bar">
+      <button class="filter-btn active" data-filter="PENDENTES" type="button">Pendentes</button>
+      <button class="filter-btn" data-filter="TODOS" type="button">Todos</button>
+      <button class="filter-btn" data-filter="CONCLUIDOS" type="button">Concluídos</button>
+    </div>
+
+    <div id="productsList"></div>
+  </main>
+
+  <div class="modal-backdrop" id="pickModal">
+    <div class="modal-box">
+      <h2 class="modal-title" id="modalTitle">Conferir Item</h2>
+      <div id="modalProductInfo" style="font-size:14px; color:var(--muted); margin-bottom:10px;"></div>
+
+      <div class="modal-row">
+        <label class="field-label" for="modalOrderSelect">Pedido da Rota</label>
+        <select class="input-control" id="modalOrderSelect"></select>
+      </div>
+
+      <div class="modal-row">
+        <label class="field-label" for="modalQtyInput" id="modalQtyLabel">Quantidade Separada</label>
+        <input class="input-control" id="modalQtyInput" type="number" step="any" min="0" />
+      </div>
+
+      <div class="modal-row">
+        <label class="field-label" for="modalStatusSelect">Status da Baixa</label>
+        <select class="input-control" id="modalStatusSelect">
+          <option value="CONCLUIDO">CONCLUIDO</option>
+          <option value="PARCIAL">PARCIAL (Corte parcial)</option>
+          <option value="FALTA_CORTE">FALTA_CORTE (Sem estoque)</option>
+        </select>
+      </div>
+
+      <div class="modal-row" id="modalReasonRow">
+        <label class="field-label" for="modalReasonInput">Motivo de Falta / Corte</label>
+        <input class="input-control" id="modalReasonInput" type="text" placeholder="Ex.: Estoque zerado, avaria, validade" />
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn" id="btnModalCancel" type="button">Cancelar</button>
+        <button class="btn btn-danger" id="btnModalCut" type="button">Cortar</button>
+        <button class="btn btn-success" id="btnModalConfirm" type="button">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
