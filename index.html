@@ -22,7 +22,13 @@
 
     * {
       box-sizing: border-box;
+      min-width: 0;
       -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
     }
 
     body {
@@ -30,7 +36,7 @@
       font-family: system-ui, -apple-system, Roboto, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      font-size: 16px;
+      font-size: 15px;
       line-height: 1.35;
       padding-bottom: 24px;
     }
@@ -41,36 +47,45 @@
       z-index: 30;
       background: var(--bg);
       border-bottom: 1px solid var(--border);
-      padding: 10px 12px;
+      padding: 8px 10px;
     }
 
     .topbar-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
+      flex-wrap: wrap;
     }
 
     .app-title {
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 700;
       margin: 0;
+      word-break: break-word;
+    }
+
+    .topbar-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
     .status-bar {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font-size: 12px;
+      gap: 5px;
+      font-size: 11px;
       margin-top: 6px;
       flex-wrap: wrap;
     }
 
     .pill {
-      padding: 3px 8px;
+      padding: 2px 7px;
       border-radius: 999px;
       font-weight: 700;
       background: var(--surface-2);
+      white-space: nowrap;
     }
 
     .pill.online { background: #14532d; color: #86efac; }
@@ -79,12 +94,12 @@
 
     button, select, input {
       font-family: inherit;
-      font-size: 16px;
+      font-size: 15px;
     }
 
     .btn {
-      min-height: 46px;
-      padding: 8px 12px;
+      min-height: 42px;
+      padding: 7px 10px;
       border: none;
       border-radius: 8px;
       font-weight: 700;
@@ -103,23 +118,24 @@
     .btn-success { background: var(--success); }
     .btn-warning { background: var(--warning); }
     .btn-danger { background: var(--danger); }
-    .btn-sm { min-height: 38px; padding: 6px 10px; font-size: 14px; }
+    .btn-sm { min-height: 34px; padding: 5px 8px; font-size: 12px; }
 
     .container {
-      padding: 12px;
+      padding: 10px;
+      width: 100%;
     }
 
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
     }
 
     .field-label {
       display: block;
-      font-size: 13px;
+      font-size: 12px;
       color: var(--muted);
       margin-bottom: 4px;
       font-weight: 600;
@@ -127,8 +143,8 @@
 
     .input-control {
       width: 100%;
-      min-height: 46px;
-      padding: 8px 10px;
+      min-height: 44px;
+      padding: 7px 9px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--bg);
@@ -136,7 +152,7 @@
     }
 
     .summary-text {
-      font-size: 13px;
+      font-size: 12px;
       color: var(--muted);
       margin: 8px 0 10px;
     }
@@ -145,21 +161,20 @@
       background: #172554;
       border: 2px solid var(--primary);
       border-radius: 10px;
-      padding: 10px;
-      margin-bottom: 10px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
     }
 
     .scan-input-wrap {
       display: flex;
-      gap: 8px;
-      align-items: center;
+      width: 100%;
     }
 
     #scanInput {
-      flex: 1;
-      min-height: 50px;
-      padding: 8px 12px;
-      font-size: 18px;
+      width: 100%;
+      min-height: 46px;
+      padding: 7px 10px;
+      font-size: 16px;
       font-weight: 700;
       border-radius: 8px;
       border: 2px solid #60a5fa;
@@ -174,15 +189,18 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex-wrap: wrap;
     }
 
     .feedback-banner {
-      padding: 10px 12px;
+      padding: 8px 10px;
       border-radius: 8px;
       font-weight: 700;
-      margin-bottom: 10px;
+      font-size: 13px;
+      margin-bottom: 8px;
       display: none;
+      word-break: break-word;
     }
 
     .feedback-banner.show { display: block; }
@@ -192,20 +210,20 @@
 
     .filter-bar {
       display: flex;
-      gap: 6px;
-      margin-bottom: 10px;
-      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 8px;
     }
 
     .filter-btn {
       flex: 1;
-      min-height: 40px;
+      min-height: 36px;
+      padding: 4px 6px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
       font-weight: 700;
-      font-size: 13px;
+      font-size: 12px;
       cursor: pointer;
     }
 
@@ -218,8 +236,8 @@
       background: var(--surface);
       border: 2px solid var(--border);
       border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
     }
 
     .product-card.status-done {
@@ -240,17 +258,17 @@
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 8px;
+      gap: 6px;
     }
 
     .prod-sku {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 800;
       color: #93c5fd;
     }
 
     .prod-ean {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
       word-break: break-all;
     }
@@ -258,23 +276,25 @@
     .prod-total-badge {
       background: #1d4ed8;
       color: #fff;
-      padding: 6px 10px;
+      padding: 5px 8px;
       border-radius: 8px;
       font-weight: 800;
-      font-size: 15px;
+      font-size: 13px;
       white-space: nowrap;
       text-align: right;
+      flex-shrink: 0;
     }
 
     .prod-desc {
-      font-size: 17px;
+      font-size: 15px;
       font-weight: 700;
       margin: 6px 0 8px;
+      word-break: break-word;
     }
 
     .order-lines {
       border-top: 1px solid var(--border);
-      padding-top: 8px;
+      padding-top: 7px;
       margin-top: 6px;
     }
 
@@ -282,29 +302,32 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      padding: 7px 8px;
+      gap: 6px;
+      padding: 6px 8px;
       border-radius: 6px;
       background: #0f172a;
       margin-bottom: 6px;
-      font-size: 14px;
+      font-size: 13px;
     }
 
     .order-line-info strong {
       display: block;
+      word-break: break-word;
     }
 
     .order-line-meta {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
+      word-break: break-word;
     }
 
     .tag {
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 800;
       padding: 3px 6px;
       border-radius: 5px;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .tag-PENDENTE { background: #334155; color: #f8fafc; }
@@ -314,12 +337,14 @@
 
     .prod-actions {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       margin-top: 8px;
     }
 
     .prod-actions button {
       flex: 1;
+      font-size: 13px;
+      padding: 6px 8px;
     }
 
     .modal-backdrop {
@@ -330,7 +355,7 @@
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 12px;
+      padding: 10px;
     }
 
     .modal-backdrop.open { display: flex; }
@@ -341,15 +366,16 @@
       background: var(--surface);
       border: 2px solid var(--primary);
       border-radius: 12px;
-      padding: 14px;
+      padding: 12px;
       max-height: 92vh;
       overflow-y: auto;
     }
 
     .modal-title {
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 800;
       margin: 0 0 8px;
+      word-break: break-word;
     }
 
     .modal-row {
@@ -360,32 +386,33 @@
       background: #0f172a;
       border: 1px solid #f59e0b;
       border-radius: 8px;
-      padding: 10px;
+      padding: 8px;
       margin-bottom: 10px;
     }
 
     .suggestion-preview {
       margin-top: 8px;
-      padding: 8px 10px;
+      padding: 8px;
       border-radius: 6px;
-      font-size: 13px;
+      font-size: 12px;
       background: #1e293b;
       border: 1px solid #334155;
       color: #94a3b8;
     }
 
     .suggestion-card-title {
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 800;
       color: #86efac;
       margin-bottom: 4px;
+      word-break: break-word;
     }
 
     .suggestion-card-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 4px 8px;
-      font-size: 12px;
+      font-size: 11px;
       color: #e2e8f0;
     }
 
@@ -400,12 +427,15 @@
 
     .modal-actions {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       margin-top: 12px;
+      flex-wrap: wrap;
     }
 
     .modal-actions button {
       flex: 1;
+      font-size: 13px;
+      padding: 7px 8px;
     }
 
     .hidden { display: none !important; }
@@ -415,7 +445,7 @@
   <header class="topbar">
     <div class="topbar-row">
       <h1 class="app-title" id="headerTitle">Coletor • Seleção</h1>
-      <div style="display:flex; gap:6px;">
+      <div class="topbar-actions">
         <button class="btn btn-sm" id="btnSyncNow" type="button">Sincronizar</button>
         <button class="btn btn-sm hidden" id="btnChangeRoute" type="button">Seleção</button>
       </div>
@@ -476,7 +506,6 @@
           spellcheck="false"
           placeholder="Bipe aqui..."
         />
-        <button class="btn btn-sm btn-primary" id="btnFocusScan" type="button">Focar</button>
       </div>
       <div class="scan-hint">
         <span id="routeProgressText">Progresso: 0/0 produtos</span>
@@ -500,7 +529,7 @@
   <div class="modal-backdrop" id="pickModal">
     <div class="modal-box">
       <h2 class="modal-title" id="modalTitle">Conferir Item</h2>
-      <div id="modalProductInfo" style="font-size:14px; color:var(--muted); margin-bottom:10px;"></div>
+      <div id="modalProductInfo" style="font-size:13px; color:var(--muted); margin-bottom:10px; word-break:break-word;"></div>
 
       <div class="modal-row">
         <label class="field-label" for="modalOrderSelect">Pedido da Rota</label>
@@ -532,7 +561,7 @@
               id="modalSuggestionInput"
               type="text"
               autocomplete="off"
-              placeholder="Bipe o EAN substituto ou digite o SKU..."
+              placeholder="Bipe o EAN ou SKU..."
             />
             <button class="btn btn-sm" id="btnClearSuggestion" type="button">Limpar</button>
           </div>
