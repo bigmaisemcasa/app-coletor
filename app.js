@@ -369,9 +369,7 @@ async function loadCatalog() {
       produtos
     };
 
-    // Salva apenas metadados leves no localStorage (evita QuotaExceededError)
     safeSetLocalStorage(STORAGE_KEYS.CATALOG_META, JSON.stringify(meta));
-    // Salva base completa de produtos no IndexedDB em segundo plano
     idbPut('catalog_produtos', produtos);
 
     populateLojas();
